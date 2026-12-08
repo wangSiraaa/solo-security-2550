@@ -3,3 +3,4 @@ __pycache__/
 .pytest_cache/
 runtime/
 *.tmp
+reference_scene/

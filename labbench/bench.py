@@ -546,14 +546,39 @@ class Bench:
                     else:
                         op_completed = bool(op and op.get("status") == "completed")
                         result_kind = "completed" if op_completed else "closed_without_completion"
+                        settled_handoff_ids: list[str] = []
                         if op and op.get("status") == "interrupted" and abandon_interrupted:
                             result_kind = "abandoned_interrupted"
                             op["status"] = "abandoned"
+                            # 正式放弃必须同时结清本席仍未被新台接受的交席回单：
+                            # 否则已放弃样件会一直以 unsettled（待交）状态挂在台账上，
+                            # 并被下游误判为仍需接席、继续占用交接区域。
+                            # 已被接受的回单属于 handed_over 路径，不在此处理。
+                            for old_id in seat.get("handoff_receipt_ids", []):
+                                old_receipt = data["handoff_receipts"].get(old_id)
+                                if old_receipt and old_receipt.get("status") == "unsettled":
+                                    old_receipt["status"] = "abandoned"
+                                    old_receipt["closed_at"] = utc_now()
+                                    old_receipt["closed_reason"] = "student_formally_abandoned"
+                                    old_receipt["workpiece_disposition"] = (
+                                        "left_on_bench_awaiting_pickup"
+                                    )
+                                    settled_handoff_ids.append(old_id)
+                            op["workpiece_disposition"] = "left_on_bench_awaiting_pickup"
                         receipt = receipt_book.issue("seat.exit", result_kind)
                         seat["status"] = "closed"
                         seat["closed_at"] = utc_now()
                         seat["exit_receipt"] = receipt
-                        seat["events"].append({"at": utc_now(), "event": "seat_exited", "result": result_kind})
+                        if settled_handoff_ids:
+                            seat["abandoned_handoff_receipt_ids"] = settled_handoff_ids
+                        seat["events"].append(
+                            {
+                                "at": utc_now(),
+                                "event": "seat_exited",
+                                "result": result_kind,
+                                "settled_handoff_receipt_ids": settled_handoff_ids,
+                            }
+                        )
                         result = (self._view(seat), receipt)
 
         if denial is not None:

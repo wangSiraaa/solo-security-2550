@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .lab import Lab
 from .scenarios import run_core_scenario, run_holder_loss_demo
+from .travel_scenario import run_travel_scenario
 
 
 def _print_summary(result: dict) -> None:
@@ -42,12 +43,36 @@ def main(argv: list[str] | None = None) -> int:
     export.add_argument("--school", required=True, choices=["school_a", "school_b"])
     export.add_argument("--out", required=True)
 
+    travel = sub.add_parser(
+        "travel",
+        help="新台分段行程、转运凭据与独立值班联锁完整剧情",
+    )
+    travel.add_argument("--dir", default="runtime/travel", help="剧情运行目录")
+    travel.add_argument("--mode", choices=["holder", "registry"], default="holder")
+
     args = parser.parse_args(argv)
 
     if args.command == "export":
         lab = Lab(args.root)
         data = lab.export_school(args.school, args.out)
         print(json.dumps({"exported": args.out, "cards": len(data["student_records"])}, ensure_ascii=False))
+        return 0
+
+    if args.command == "travel":
+        result = run_travel_scenario(args.dir, mode=args.mode, log=print)
+        answer = result["answer"]
+        print("\n---- 新台行程结论 ----")
+        print(answer["pressure_scene"]["answer_text"])
+        print(f"压力下最远允许格：{answer['pressure_scene']['max_permitted_cell']}")
+        print(
+            "拆除占位并确认等候边界后整程最远格："
+            f"{answer['waiting_option']['full_route_max_cell']}"
+        )
+        print(f"转运凭据簿：{result['ledger'].path}（链核查 "
+              f"{'通过' if result['ledger_verification']['ok'] else '失败'}）")
+        print(f"行程报告：{result['report_path']}")
+        print(f"控制侧审计：{result['audit_path']}")
+        print("\n全部新台行程联锁断言通过。")
         return 0
 
     # 默认命令也是 demo，方便直接 python -m labbench

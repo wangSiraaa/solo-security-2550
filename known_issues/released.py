@@ -1,6 +1,12 @@
 """A voluntarily abandoned exercise closes its outstanding handoff."""
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
+
+# 允许直接 `python3 known_issues/released.py` 运行：把仓库根目录放到导入路径上。
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
 
 from labbench.lab import Lab
 from labbench.scenarios import issue_correct_bundle
